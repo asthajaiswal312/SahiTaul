@@ -1,0 +1,37 @@
+# Sahi Taul (सही तौल) — Hackathon MVP Specification
+
+## 1. Project Goal
+Sahi Taul is a web portal that catches sugarcane under-weighing (*ghatauli*) at UP purchase centres using a mystery-shopper approach.
+- Randomly selected farmers are privately asked to weigh their loaded trolley on an independent outside scale (*dharmkanta*) before going to the purchase centre.
+- Every other farmer simply uploads their centre slip for a free empty-trolley (tare) weight check.
+- AI is ONLY used to read/structure slip numbers and draft Hindi inspection complaints. AI NEVER estimates cane weight. All shortfall math is deterministic Python.
+- Farmer names are never shown on dashboards; use anonymous IDs (`FRM-101`).
+
+## 2. Tech Stack (Keep Lightweight — Zero Heavy Native Binaries)
+- **Backend:** Python, FastAPI, SQLite (`sqlalchemy`), Pydantic, `adaption` (Adaption Labs SDK).
+- **Frontend:** React (Vite + TypeScript), Tailwind CSS, Recharts, Lucide Icons. (Optional: Leaflet map only if quick; otherwise clean centre cards + status table).
+- **PDF Export:** Do NOT use WeasyPrint or ReportLab for Hindi PDFs. Render a clean print-formatted Hindi Complaint page in React and trigger `window.print()`.
+
+## 3. Folder Structure
+```text
+sahi-taul/
+├── SPEC.md
+├── .env.example                 # ADAPTION_API_KEY, ADAPTION_MODEL, DEMO_MODE=false
+├── backend/
+│   ├── main.py                  # FastAPI app, CORS, static /uploads, routers
+│   ├── database.py              # SQLite engine + SessionLocal
+│   ├── models.py                # 4 tables: Centre, Trolley, Trip, Dossier
+│   ├── schemas.py               # Pydantic models
+│   ├── services/
+│   │   ├── adaption_service.py  # Adaption Labs SDK wrapper + safe DEMO_MODE fallback
+│   │   └── engine.py            # Shortfall math, tare drift check, status FSM, audit picker, duplicate SHA-256 check
+│   └── seed.py                  # Seeds 4 UP centres (Bijnor, Moradabad, Baghpat, Muzaffarnagar) & 10 demo farmers/trolleys
+└── frontend/
+    └── src/
+        ├── api.ts               # Fetch wrappers
+        ├── i18n.ts              # Simple Hindi ('hi') & English ('en') dictionary
+        ├── pages/
+        │   ├── FarmerPortal.tsx     # Mobile-first slip upload & confirmation
+        │   ├── GroupDashboard.tsx   # Centre status table, evidence modal, printable Hindi complaint
+        │   └── JudgeSimulator.tsx   # Live demo: secretly make 1 centre cheat & stream slips
+        └── App.tsx              # Top navbar switching the 3 tabs + Hi/En toggle
