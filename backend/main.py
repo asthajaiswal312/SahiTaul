@@ -86,7 +86,9 @@ async def upload_slip(trolley_id: Annotated[int, Form()], centre_id: Annotated[i
     safe_name = f"{duplicate_hash[:12]}-{Path(file.filename or 'slip').name}"
     (UPLOAD_DIR / safe_name).write_bytes(content)
     parsed = adaption_service.structure_slip(content.decode("utf-8", errors="ignore"))
-    trip = Trip(trolley_id=trolley.id, centre_id=centre.id, gross_weight=gross_weight if gross_weight is not None else parsed.get("gross_weight"), centre_empty_weight=centre_empty_weight, duplicate_hash=duplicate_hash, slip_url=f"/uploads/{safe_name}", source="FARMER", status="PENDING", slip_data=json.dumps(parsed, ensure_ascii=False))
+    parsed_gross = gross_weight if gross_weight is not None else parsed.get("gross_weight")
+    parsed_tare = centre_empty_weight if centre_empty_weight is not None else parsed.get("tare_weight")
+    trip = Trip(trolley_id=trolley.id, centre_id=centre.id, gross_weight=parsed_gross, centre_empty_weight=parsed_tare, duplicate_hash=duplicate_hash, slip_url=f"/uploads/{safe_name}", source="FARMER", status="PENDING", slip_data=json.dumps(parsed, ensure_ascii=False))
     db.add(trip)
     db.commit()
     db.refresh(trip)
