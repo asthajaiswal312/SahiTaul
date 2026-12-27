@@ -1,0 +1,225 @@
+import json
+from datetime import datetime
+from pathlib import Path
+from typing import Annotated
+
+from dotenv import load_dotenv
+from fastapi import Depends, FastAPI, File, Form, HTTPException, UploadFile
+from fastapi.middleware.cors import CORSMiddleware
+from fastapi.staticfiles import StaticFiles
+from sqlalchemy import select
+from sqlalchemy.orm import Session
+
+from .database import Base, engine, get_db
+from .models import Centre, Dossier, Trolley, Trip
+from .schemas import CentreOut, DossierCreate, DossierOut, MysterySelection, SlipConfirm, TripCreate, TripOut, TrolleyOut
+from .seed import seed_database
+from .services.adaption_service import adaption_service
+from .services.engine import calculate_cane_weight, calculate_shortfall, check_tare_drift, is_duplicate, pick_audit_trolley, sha256_bytes
+
+load_dotenv()
+UPLOAD_DIR = Path("backend/uploads")
+UPLOAD_DIR.mkdir(parents=True, exist_ok=True)
+
+app = FastAPI(title="Sahi Taul API", version="1.0.0")
+app.add_middleware(CORSMiddleware, allow_origins=["*"], allow_credentials=True, allow_methods=["*"], allow_headers=["*"])
+app.mount("/uploads", StaticFiles(directory=str(UPLOAD_DIR)), name="uploads")
+
+@app.on_event("startup")
+def startup() -> None:
+    Base.metadata.create_all(bind=engine)
+    db = next(get_db())
+    try:
+        seed_database(db)
+    finally:
+        db.close()
+
+@app.get("/")
+def root():
+    return {"status": "ok", "docs": "/docs", "health": "/health"}
+
+@app.get("/health")
+@app.get("/api/health")
+def health():
+    return {"status": "ok", "service": "Sahi Taul"}
+
+@app.get("/api/centres", response_model=list[CentreOut])
+@app.get("/centres", response_model=list[CentreOut], include_in_schema=False)
+def list_centres(db: Session = Depends(get_db)):
+    return db.scalars(select(Centre).order_by(Centre.id)).all()
+
+@app.get("/api/centres/{centre_id}", response_model=CentreOut)
+def get_centre(centre_id: int, db: Session = Depends(get_db)):
+    centre = db.get(Centre, centre_id)
+    if not centre:
+        raise HTTPException(status_code=404, detail="Centre not found")
+    return centre
+
+@app.get("/api/trolleys", response_model=list[TrolleyOut])
+def list_trolleys(db: Session = Depends(get_db)):
+    return db.scalars(select(Trolley).order_by(Trolley.id)).all()
+
+@app.post("/api/trips", response_model=TripOut)
+def create_trip(payload: TripCreate, db: Session = Depends(get_db)):
+    trolley = db.get(Trolley, payload.trolley_id)
+    centre = db.get(Centre, payload.centre_id)
+    if not trolley or not centre:
+        raise HTTPException(status_code=404, detail="Trolley or centre not found")
+    trip = Trip(trolley_id=trolley.id, centre_id=centre.id, gross_weight=payload.gross_weight, centre_empty_weight=payload.centre_empty_weight, outside_gross_weight=payload.outside_gross_weight, outside_empty_weight=payload.outside_empty_weight, source=payload.source, status="PENDING")
+    db.add(trip)
+    db.commit()
+    db.refresh(trip)
+    return trip
+
+@app.post("/api/trips/upload", response_model=TripOut)
+async def upload_slip(trolley_id: Annotated[int, Form()], centre_id: Annotated[int, Form()], file: Annotated[UploadFile, File()], gross_weight: Annotated[float | None, Form()] = None, centre_empty_weight: Annotated[float | None, Form()] = None, db: Session = Depends(get_db)):
+    trolley = db.get(Trolley, trolley_id)
+    centre = db.get(Centre, centre_id)
+    if not trolley or not centre:
+        raise HTTPException(status_code=404, detail="Trolley or centre not found")
+    content = await file.read()
+    if not content:
+        raise HTTPException(status_code=400, detail="Upload is empty")
+    duplicate_hash = sha256_bytes(content)
+    if is_duplicate(db, duplicate_hash):
+        raise HTTPException(status_code=409, detail="Duplicate slip detected")
+    safe_name = f"{duplicate_hash[:12]}-{Path(file.filename or 'slip').name}"
+    (UPLOAD_DIR / safe_name).write_bytes(content)
+    parsed = adaption_service.structure_slip(content.decode("utf-8", errors="ignore"))
+    trip = Trip(trolley_id=trolley.id, centre_id=centre.id, gross_weight=gross_weight if gross_weight is not None else parsed.get("gross_weight"), centre_empty_weight=centre_empty_weight, duplicate_hash=duplicate_hash, slip_url=f"/uploads/{safe_name}", source="FARMER", status="PENDING", slip_data=json.dumps(parsed, ensure_ascii=False))
+    db.add(trip)
+    db.commit()
+    db.refresh(trip)
+    return trip
+
+@app.post("/api/trips/confirm", response_model=TripOut)
+def confirm_trip(payload: SlipConfirm, db: Session = Depends(get_db)):
+    trip = db.get(Trip, payload.trip_id)
+    if not trip:
+        raise HTTPException(status_code=404, detail="Trip not found")
+    if payload.gross_weight is not None:
+        trip.gross_weight = payload.gross_weight
+    if payload.empty_weight is not None:
+        trip.centre_empty_weight = payload.empty_weight
+    if trip.gross_weight is not None and trip.centre_empty_weight is not None:
+        trip.centre_cane_weight = calculate_cane_weight(trip.gross_weight, trip.centre_empty_weight)
+    if payload.cane_weight is not None:
+        trip.outside_cane_weight = payload.cane_weight
+    elif trip.outside_gross_weight is not None and trip.outside_empty_weight is not None:
+        trip.outside_cane_weight = calculate_cane_weight(trip.outside_gross_weight, trip.outside_empty_weight)
+    if trip.centre_cane_weight is not None and trip.outside_cane_weight is not None:
+        trip.shortfall_kg = calculate_shortfall(trip.centre_cane_weight, trip.outside_cane_weight)
+    trip.confirmed_at = trip.confirmed_at or datetime.utcnow()
+    if trip.centre_empty_weight is not None:
+        trolley = db.get(Trolley, trip.trolley_id)
+        trip.complaint_hint = json.dumps(check_tare_drift(trip.centre_empty_weight, trolley.baseline_empty_weight), ensure_ascii=False)
+    trip.status = "SHORTFALL" if trip.shortfall_kg > 50 else "VERIFIED"
+    db.commit()
+    db.refresh(trip)
+    return trip
+
+@app.get("/api/trips", response_model=list[TripOut])
+def list_trips(db: Session = Depends(get_db)):
+    return db.scalars(select(Trip).order_by(Trip.created_at.desc())).all()
+
+@app.get("/api/trips/{trip_id}", response_model=TripOut)
+def get_trip(trip_id: int, db: Session = Depends(get_db)):
+    trip = db.get(Trip, trip_id)
+    if not trip:
+        raise HTTPException(status_code=404, detail="Trip not found")
+    return trip
+
+@app.get("/api/dashboard")
+def dashboard(db: Session = Depends(get_db)):
+    output = []
+    for centre in db.scalars(select(Centre).order_by(Centre.id)).all():
+        trips = db.scalars(select(Trip).where(Trip.centre_id == centre.id)).all()
+        verified = sum(trip.status == "VERIFIED" for trip in trips)
+        shortfalls = sum(trip.status == "SHORTFALL" for trip in trips)
+        total = sum(trip.shortfall_kg for trip in trips)
+        centre.risk_score = round(min(100.0, total / 100.0), 2)
+        centre.status = "HIGH_RISK" if shortfalls else ("MONITOR" if verified else "NORMAL")
+        output.append({"centre": CentreOut.model_validate(centre).model_dump(), "trip_count": len(trips), "verified_count": verified, "shortfall_count": shortfalls, "total_shortfall_kg": round(total, 2)})
+    db.commit()
+    return {"centres": output}
+
+@app.get("/api/audit/select")
+@app.get("/api/mystery/select")
+def select_audit(centre_id: int, db: Session = Depends(get_db)):
+    trolley = pick_audit_trolley(db, centre_id)
+    if not trolley:
+        raise HTTPException(status_code=404, detail="No eligible trolley")
+    return {"trolley": TrolleyOut.model_validate(trolley).model_dump(), "anonymous_id": trolley.anonymous_id}
+
+@app.post("/api/audit/submit")
+@app.post("/api/mystery/submit")
+def submit_mystery(payload: MysterySelection, db: Session = Depends(get_db)):
+    trolley = db.get(Trolley, payload.trolley_id)
+    centre = db.get(Centre, payload.centre_id)
+    if not trolley or not centre:
+        raise HTTPException(status_code=404, detail="Trolley or centre not found")
+    outside_cane = calculate_cane_weight(payload.outside_gross_weight, payload.outside_empty_weight)
+    trip = Trip(trolley_id=trolley.id, centre_id=centre.id, outside_gross_weight=payload.outside_gross_weight, outside_empty_weight=payload.outside_empty_weight, outside_cane_weight=outside_cane, source="MYSTERY", status="AUDIT_SELECTED")
+    db.add(trip)
+    db.commit()
+    db.refresh(trip)
+    return TripOut.model_validate(trip).model_dump()
+
+@app.post("/api/judge/set-cheat")
+def set_cheat(centre_id: int, enabled: bool = True, db: Session = Depends(get_db)):
+    centre = db.get(Centre, centre_id)
+    if not centre:
+        raise HTTPException(status_code=404, detail="Centre not found")
+    centre.cheating_enabled = enabled
+    db.commit()
+    return {"centre_id": centre_id, "cheating_enabled": enabled}
+
+@app.post("/api/judge/simulate")
+def simulate(centre_id: int, trip_count: int = 5, db: Session = Depends(get_db)):
+    centre = db.get(Centre, centre_id)
+    if not centre:
+        raise HTTPException(status_code=404, detail="Centre not found")
+    centre.cheating_enabled = True
+    trolleys = db.scalars(select(Trolley).where(Trolley.centre_id == centre_id)).all() or db.scalars(select(Trolley).limit(trip_count)).all()
+    created = []
+    for index in range(max(1, min(trip_count, 20))):
+        if not trolleys:
+            break
+        trolley = trolleys[index % len(trolleys)]
+        gross = 8500.0 + index * 40
+        fake_tare = trolley.baseline_empty_weight + 650.0
+        outside_tare = trolley.baseline_empty_weight
+        centre_cane = calculate_cane_weight(gross, fake_tare)
+        outside_cane = calculate_cane_weight(gross, outside_tare)
+        trip = Trip(trolley_id=trolley.id, centre_id=centre.id, gross_weight=gross, centre_empty_weight=fake_tare, centre_cane_weight=centre_cane, outside_gross_weight=gross, outside_empty_weight=outside_tare, outside_cane_weight=outside_cane, shortfall_kg=calculate_shortfall(centre_cane, outside_cane), source="JUDGE", status="SHORTFALL")
+        db.add(trip)
+        created.append(trip)
+    db.commit()
+    return {"centre_id": centre_id, "cheating_enabled": True, "created_trip_count": len(created)}
+
+@app.get("/api/evidence/{centre_id}")
+def evidence(centre_id: int, db: Session = Depends(get_db)):
+    centre = db.get(Centre, centre_id)
+    if not centre:
+        raise HTTPException(status_code=404, detail="Centre not found")
+    trips = db.scalars(select(Trip).where(Trip.centre_id == centre_id).order_by(Trip.created_at.desc())).all()
+    return {"centre": CentreOut.model_validate(centre).model_dump(), "trips": [TripOut.model_validate(trip).model_dump() for trip in trips]}
+
+@app.get("/api/dossiers", response_model=list[DossierOut])
+def list_dossiers(db: Session = Depends(get_db)):
+    return db.scalars(select(Dossier).order_by(Dossier.created_at.desc())).all()
+
+@app.post("/api/dossiers", response_model=DossierOut)
+def create_dossier(payload: DossierCreate, db: Session = Depends(get_db)):
+    centre = db.get(Centre, payload.centre_id)
+    if not centre:
+        raise HTTPException(status_code=404, detail="Centre not found")
+    trips = db.scalars(select(Trip).where(Trip.centre_id == centre.id, Trip.id.in_(payload.trip_ids))).all() if payload.trip_ids else db.scalars(select(Trip).where(Trip.centre_id == centre.id)).all()
+    trip_ids = [trip.id for trip in trips]
+    shortfall = sum(trip.shortfall_kg for trip in trips)
+    complaint = adaption_service.complaint(centre.name, centre.district, shortfall, len(trips))
+    dossier = Dossier(centre_id=centre.id, title=payload.title, complaint_hi=complaint, evidence_json=json.dumps({"trip_ids": trip_ids, "total_shortfall_kg": shortfall}, ensure_ascii=False), status="READY")
+    db.add(dossier)
+    db.commit()
+    db.refresh(dossier)
+    return dossier
