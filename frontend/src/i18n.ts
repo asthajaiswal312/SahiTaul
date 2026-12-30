@@ -14,6 +14,7 @@ export const i18n = {
     anonymousId: 'गुमनाम आईडी',
     upload: 'स्लिप अपलोड',
     uploadHint: 'PNG, JPG या PDF चुनें',
+    photoOcrHint: 'फोटो/PDF की स्वतः OCR सुविधा अभी चालू नहीं है। पर्ची देखकर दोनों वज़न नीचे दर्ज करें; फ़ाइल किसी बाहरी OCR सेवा को नहीं भेजी जाती।',
     gross: 'लोडेड वज़न',
     tare: 'खाली ट्रॉली वज़न',
     confirm: 'पुष्टि करें',
@@ -60,6 +61,7 @@ export const i18n = {
     viewDashboard: 'समूह डैशबोर्ड देखें',
     chooseCentreFirst: 'पहले क्रय केन्द्र चुनें।',
     chooseAuditFirst: 'पहले सत्यापन किसान चुनें।',
+    pairedTest: 'युग्मित परीक्षण',
   },
   en: {
     appName: 'Sahi Taul',
@@ -74,6 +76,7 @@ export const i18n = {
     anonymousId: 'Anonymous ID',
     upload: 'Upload slip',
     uploadHint: 'Choose PNG, JPG or PDF',
+    photoOcrHint: 'Photo/PDF OCR is not enabled yet. Read both weights from the slip and enter them below; files are not sent to an external OCR service.',
     gross: 'Loaded weight',
     tare: 'Empty trolley weight',
     confirm: 'Confirm',
@@ -120,5 +123,6 @@ export const i18n = {
     viewDashboard: 'View group dashboard',
     chooseCentreFirst: 'Choose a purchase centre first.',
     chooseAuditFirst: 'Select an audit farmer first.',
+    pairedTest: 'Paired test',
   },
 } as const

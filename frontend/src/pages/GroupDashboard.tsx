@@ -100,8 +100,11 @@ export default function GroupDashboard({ language }: Props) {
 
             <div className="mt-6 overflow-x-auto">
               <table className="w-full text-left text-sm">
-                <thead className="bg-slate-50 text-xs text-slate-500"><tr><th className="px-3 py-3">ID</th><th className="px-3 py-3">Source</th><th className="px-3 py-3">Status</th><th className="px-3 py-3">{t.shortfall} (kg)</th></tr></thead>
-                <tbody>{trips.map((trip) => <tr key={trip.id} className="border-b"><td className="px-3 py-3 font-bold">TRP-{trip.id}</td><td className="px-3 py-3">{trip.source}</td><td className="px-3 py-3">{trip.status}</td><td className="px-3 py-3 font-bold text-red-700">{trip.shortfall_kg}</td></tr>)}</tbody>
+                <thead className="bg-slate-50 text-xs text-slate-500"><tr><th className="px-3 py-3">ID</th><th className="px-3 py-3">Source</th><th className="px-3 py-3">{t.pairedTest}</th><th className="px-3 py-3">Status</th><th className="px-3 py-3">{t.shortfall} (kg)</th></tr></thead>
+                <tbody>{trips.map((trip) => {
+                  const pairedTripId = trip.mystery_trip_id ?? trips.find((candidate) => candidate.mystery_trip_id === trip.id)?.id
+                  return <tr key={trip.id} className="border-b"><td className="px-3 py-3 font-bold">TRP-{trip.id}</td><td className="px-3 py-3">{trip.source}</td><td className="px-3 py-3">{pairedTripId ? `TRP-${pairedTripId}` : '—'}</td><td className="px-3 py-3">{trip.status}</td><td className="px-3 py-3 font-bold text-red-700">{trip.shortfall_kg.toFixed(2)}</td></tr>
+                })}</tbody>
               </table>
             </div>
 

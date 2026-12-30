@@ -4,7 +4,9 @@
 Sahi Taul is a web portal that catches sugarcane under-weighing (*ghatauli*) at UP purchase centres using a mystery-shopper approach.
 - Randomly selected farmers are privately asked to weigh their loaded trolley on an independent outside scale (*dharmkanta*) before going to the purchase centre.
 - Every other farmer simply uploads their centre slip for a free empty-trolley (tare) weight check.
-- AI is ONLY used to read/structure slip numbers and draft Hindi inspection complaints. AI NEVER estimates cane weight. All shortfall math is deterministic Python.
+- A mystery weighing is paired only with the farmer slip that explicitly references its audit ID, for the same centre and trolley, within 180 minutes. A pending audit cannot be paired twice.
+- A trolley may only submit slips to its assigned centre. Repeated tests from one trolley do not count as distinct farmers when calculating centre risk.
+- All shortfall math is deterministic Python. This prototype locally extracts values from text-based demo slips; image/PDF OCR and AI complaint drafting are not enabled yet, so farmers must verify and enter unreadable values themselves.
 - Farmer names are never shown on dashboards; use anonymous IDs (`FRM-101`).
 
 ## 2. Tech Stack (Keep Lightweight — Zero Heavy Native Binaries)

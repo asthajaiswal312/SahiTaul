@@ -1,5 +1,5 @@
 import hashlib
-from datetime import datetime
+from datetime import datetime, timedelta
 from random import Random
 from sqlalchemy import select
 from sqlalchemy.orm import Session
@@ -7,6 +7,7 @@ from ..models import Centre, Trolley, Trip
 
 TARE_TOLERANCE_KG = 100.0
 SHORTFALL_THRESHOLD_KG = 50.0
+AUDIT_PAIR_WINDOW_MINUTES = 180
 
 def calculate_cane_weight(gross_weight: float, tare_weight: float) -> float:
     return round(max(0.0, float(gross_weight) - float(tare_weight)), 2)
@@ -29,13 +30,16 @@ def recalculate_centre_status(db: Session, centre: Centre) -> dict:
         )
     ))
 
-    gaps = []
+    gaps_by_trolley: dict[int, list[float]] = {}
     for trip in trips:
+        if trip.source == "MYSTERY" and trip.status not in {"SHORTFALL", "VERIFIED"}:
+            continue
         gap_pct = calculate_gap_pct(trip.centre_cane_weight or 0.0, trip.outside_cane_weight or 0.0)
-        gaps.append(gap_pct)
+        gaps_by_trolley.setdefault(trip.trolley_id, []).append(gap_pct)
 
-    test_count = len(set(trip.trolley_id for trip in trips))
-    avg_gap_pct = round(sum(gaps) / len(gaps), 2) if gaps else 0.0
+    farmer_gaps = [sum(gaps) / len(gaps) for gaps in gaps_by_trolley.values()]
+    test_count = len(farmer_gaps)
+    avg_gap_pct = round(sum(farmer_gaps) / len(farmer_gaps), 2) if farmer_gaps else 0.0
     if test_count >= 10 and avg_gap_pct >= 2.0:
         status = "INSPECT"
     elif test_count >= 5 and avg_gap_pct >= 1.2:
@@ -62,9 +66,27 @@ def sha256_file(path: str) -> str:
     return digest.hexdigest()
 
 def pick_audit_trolleys(db: Session, centre_id: int, count: int = 1) -> list[Trolley]:
+    cutoff = datetime.utcnow() - timedelta(minutes=AUDIT_PAIR_WINDOW_MINUTES)
+    pending_trolley_ids = set(db.scalars(
+        select(Trip.trolley_id).where(
+            Trip.centre_id == centre_id,
+            Trip.source == "MYSTERY",
+            Trip.status == "AUDIT_SELECTED",
+            Trip.created_at >= cutoff,
+        )
+    ))
+    day_start = datetime.combine(datetime.utcnow().date(), datetime.min.time())
+    tested_trolley_ids = set(db.scalars(
+        select(Trip.trolley_id).where(
+            Trip.centre_id == centre_id,
+            Trip.source == "MYSTERY",
+            Trip.status.in_(("SHORTFALL", "VERIFIED")),
+            Trip.created_at >= day_start,
+        )
+    ))
+    excluded_trolley_ids = pending_trolley_ids | tested_trolley_ids
     trolleys = list(db.scalars(select(Trolley).where(Trolley.centre_id == centre_id, Trolley.registered.is_(True))))
-    if not trolleys:
-        trolleys = list(db.scalars(select(Trolley).where(Trolley.registered.is_(True))))
+    trolleys = [trolley for trolley in trolleys if trolley.id not in excluded_trolley_ids]
     if not trolleys:
         return []
     seed = f"{centre_id}-{datetime.utcnow().date().isoformat()}"

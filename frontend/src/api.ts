@@ -29,6 +29,7 @@ export type Trip = {
   outside_gross_weight: number | null
   outside_cane_weight: number | null
   shortfall_kg: number
+  mystery_trip_id: number | null
   slip_url: string | null
   status: string
   source: string
@@ -70,14 +71,14 @@ async function request<T>(path: string, options?: RequestInit): Promise<T> {
 
 export const api = {
   centres: () => request<Centre[]>('/api/centres'),
-  trolleys: () => request<Trolley[]>('/api/trolleys'),
+  trolleys: (centreId?: number) => request<Trolley[]>(`/api/trolleys${centreId === undefined ? '' : `?centre_id=${centreId}`}`),
   dashboard: () => request<{ centres: DashboardItem[] }>('/api/dashboard'),
   evidence: (centreId: number) => request<{ centre: Centre; trips: Trip[] }>(`/api/evidence/${centreId}`),
   auditSelect: (centreId: number) => request<{ trolley: Trolley; anonymous_id: string }>(`/api/audit/select?centre_id=${centreId}`),
   auditSubmit: (payload: { trolley_id: number; centre_id: number; outside_gross_weight: number; outside_empty_weight: number }) =>
     request<Trip>('/api/audit/submit', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(payload) }),
   uploadSlip: (payload: FormData) => request<Trip>('/api/trips/upload', { method: 'POST', body: payload }),
-  confirmTrip: (payload: { trip_id: number; gross_weight?: number; empty_weight?: number; cane_weight?: number }) =>
+  confirmTrip: (payload: { trip_id: number; gross_weight?: number; empty_weight?: number; cane_weight?: number; mystery_trip_id?: number }) =>
     request<Trip>('/api/trips/confirm', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(payload) }),
   setCheat: (centreId: number, enabled: boolean) =>
     request<{ centre_id: number; cheating_enabled: boolean }>(`/api/judge/set-cheat?centre_id=${centreId}&enabled=${enabled}`, { method: 'POST' }),

@@ -1,6 +1,6 @@
-import json
 import os
 import re
+from pathlib import Path
 from typing import Any
 
 def _demo_mode() -> bool:
@@ -28,30 +28,22 @@ def draft_hindi_complaint(centre_name: str, district: str, shortfall_kg: float, 
     )
 
 class AdaptionService:
-    def __init__(self) -> None:
-        self.api_key = os.getenv("ADAPTION_API_KEY")
-        self.model = os.getenv("ADAPTION_MODEL", "adaption/gpt-4o-mini")
-        self.demo = _demo_mode()
-
     def structure_slip(self, text: str) -> dict[str, Any]:
-        if self.demo or not self.api_key:
-            return extract_slip_data(text)
-        try:
-            import adaption
-            prompt = "Extract only JSON fields gross_weight, tare_weight, and slip_number from this weight slip. Never estimate missing weights:\n" + text
-            cls = getattr(adaption, "Client", None) or getattr(adaption, "Adaption", None)
-            if cls is None:
-                return extract_slip_data(text)
-            client = cls(api_key=self.api_key)
-            response = client.generate(model=self.model, prompt=prompt)
-            content = getattr(response, "text", None) or getattr(response, "output_text", None) or str(response)
-            match = re.search(r"\{.*\}", content, re.S)
-            if not match:
-                return extract_slip_data(text)
-            parsed = json.loads(match.group(0))
-            return {"gross_weight": parsed.get("gross_weight"), "tare_weight": parsed.get("tare_weight"), "slip_number": parsed.get("slip_number"), "confidence": "sdk"}
-        except Exception:
-            return extract_slip_data(text)
+        parsed = extract_slip_data(text)
+        parsed["confidence"] = "local_text" if not _demo_mode() else "demo_text"
+        return parsed
+
+    def extract_upload(self, content: bytes, content_type: str | None, filename: str) -> dict[str, Any]:
+        text_types = {"image/svg+xml", "text/plain", "text/xml", "application/xml"}
+        text_extensions = {".svg", ".txt", ".xml"}
+        if content_type in text_types or Path(filename).suffix.lower() in text_extensions:
+            return self.structure_slip(content.decode("utf-8", errors="ignore"))
+        return {
+            "gross_weight": None,
+            "tare_weight": None,
+            "slip_number": None,
+            "confidence": "manual_review_required",
+        }
 
     def complaint(self, centre_name: str, district: str, shortfall_kg: float, trip_count: int) -> str:
         return draft_hindi_complaint(centre_name, district, shortfall_kg, trip_count)

@@ -33,6 +33,7 @@ class TripOut(ORMModel):
     outside_gross_weight: float | None = None
     outside_cane_weight: float | None = None
     shortfall_kg: float = 0.0
+    mystery_trip_id: int | None = None
     slip_url: str | None = None
     status: str
     source: str
@@ -51,15 +52,16 @@ class TripCreate(BaseModel):
 
 class SlipConfirm(BaseModel):
     trip_id: int
-    gross_weight: float | None = None
-    empty_weight: float | None = None
+    gross_weight: float | None = Field(default=None, gt=0)
+    empty_weight: float | None = Field(default=None, ge=0)
     cane_weight: float | None = None
+    mystery_trip_id: int | None = None
 
 class MysterySelection(BaseModel):
     trolley_id: int
     centre_id: int
     outside_gross_weight: float = Field(gt=0)
-    outside_empty_weight: float = Field(gt=0)
+    outside_empty_weight: float = Field(ge=0)
 
 class DossierOut(ORMModel):
     id: int

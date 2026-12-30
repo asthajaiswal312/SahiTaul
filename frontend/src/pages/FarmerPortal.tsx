@@ -103,18 +103,22 @@ export default function FarmerPortal({ language, onOpenDashboard }: Props) {
       const response = await fetch(`/slips/${preset.fileName}`)
       if (!response.ok) throw new Error('Could not load sample slip')
       const source = await response.text()
-      const cacheSafeSvg = `${source}\n<!-- demo-${Date.now()} -->`
-      const demoFile = new File([cacheSafeSvg], preset.fileName, { type: 'image/svg+xml' })
+      const demoFile = new File([source], preset.fileName, { type: 'image/svg+xml' })
       const matchingCentre = centres.find((centre) => centre.district.toLowerCase().includes(preset.centreDistrict.toLowerCase()))
       const selectedCentreId = matchingCentre?.id || centreId
+      const matchingTrolley = trolleys.find((trolley) => trolley.id === trolleyId && trolley.centre_id === selectedCentreId)
+        || trolleys.find((trolley) => trolley.centre_id === selectedCentreId)
+        || trolleys.find((trolley) => trolley.centre_id === null)
+      if (!matchingTrolley) throw new Error(language === 'hi' ? 'इस केन्द्र के लिए ट्रॉली उपलब्ध नहीं है।' : 'No trolley is available for this centre.')
       setCentreId(selectedCentreId)
+      setTrolleyId(matchingTrolley.id)
       setFile(demoFile)
       setGross('')
       setTare('')
       setResult(null)
 
       const form = new FormData()
-      form.set('trolley_id', String(trolleyId))
+      form.set('trolley_id', String(matchingTrolley.id))
       form.set('centre_id', String(selectedCentreId))
       form.set('file', demoFile)
       const trip = await api.uploadSlip(form)
@@ -151,6 +155,7 @@ export default function FarmerPortal({ language, onOpenDashboard }: Props) {
         trip_id: result.id,
         gross_weight: grossWeight,
         empty_weight: tareWeight,
+        mystery_trip_id: auditResult?.id,
       })
       setResult(trip)
       setMessage(language === 'hi' ? 'पर्ची की पुष्टि हो गई।' : 'Slip confirmed successfully.')
@@ -267,14 +272,23 @@ export default function FarmerPortal({ language, onOpenDashboard }: Props) {
         <div className="grid gap-4 sm:grid-cols-2">
           <label className="text-sm font-semibold text-slate-700">
             {t.centre}
-            <select value={centreId} disabled={auditPairLocked} onChange={(event) => { setCentreId(Number(event.target.value)); setAudit(null); setAuditResult(null); setResult(null); setMessage('') }} className="mt-2 w-full rounded-xl border border-slate-200 px-4 py-3 font-normal outline-none focus:border-leaf disabled:bg-slate-100 disabled:text-slate-500">
+              <select value={centreId} disabled={auditPairLocked} onChange={(event) => {
+                const nextCentreId = Number(event.target.value)
+                const nextTrolley = trolleys.find((trolley) => trolley.centre_id === nextCentreId) || trolleys.find((trolley) => trolley.centre_id === null)
+                setCentreId(nextCentreId)
+                if (nextTrolley) setTrolleyId(nextTrolley.id)
+                setAudit(null)
+                setAuditResult(null)
+                setResult(null)
+                setMessage('')
+              }} className="mt-2 w-full rounded-xl border border-slate-200 px-4 py-3 font-normal outline-none focus:border-leaf disabled:bg-slate-100 disabled:text-slate-500">
               {centres.map((centre) => <option key={centre.id} value={centre.id}>{centre.name}</option>)}
             </select>
           </label>
           <label className="text-sm font-semibold text-slate-700">
             {t.trolley}
             <select value={trolleyId} disabled={auditPairLocked} onChange={(event) => { setTrolleyId(Number(event.target.value)); setAudit(null); setAuditResult(null); setResult(null); setMessage('') }} className="mt-2 w-full rounded-xl border border-slate-200 px-4 py-3 font-normal outline-none focus:border-leaf disabled:bg-slate-100 disabled:text-slate-500">
-              {trolleys.map((trolley) => <option key={trolley.id} value={trolley.id}>{trolley.anonymous_id}</option>)}
+              {trolleys.filter((trolley) => trolley.centre_id === centreId || trolley.centre_id === null).map((trolley) => <option key={trolley.id} value={trolley.id}>{trolley.anonymous_id}</option>)}
             </select>
             <span className="mt-1 block text-xs font-normal text-slate-500">{auditPairLocked ? t.lockedTrolleyHelper : t.trolleyHelper}</span>
           </label>
@@ -308,6 +322,7 @@ export default function FarmerPortal({ language, onOpenDashboard }: Props) {
           <UploadCloud className="mx-auto text-leaf" size={34} />
           <p className="mt-2 text-sm font-semibold text-ink">{t.upload}</p>
           <p className="mb-3 text-xs text-slate-500">{t.uploadHint}</p>
+          <p className="mb-3 text-left text-xs leading-5 text-amber-800">{t.photoOcrHint}</p>
           <input type="file" accept="image/*,.pdf" disabled={uploading} onChange={(event) => setFile(event.target.files?.[0] || null)} className="block w-full text-sm file:mr-4 file:rounded-xl file:border-0 file:bg-leaf file:px-4 file:py-2 file:text-white disabled:opacity-50" />
           {file && <p className="mt-2 text-xs font-semibold text-leaf">{file.name}</p>}
         </div>

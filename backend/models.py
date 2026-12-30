@@ -42,6 +42,7 @@ class Trip(Base):
     shortfall_kg: Mapped[float] = mapped_column(Float, default=0.0)
     duplicate_hash: Mapped[str | None] = mapped_column(String(64), nullable=True, unique=True)
     slip_url: Mapped[str | None] = mapped_column(String(500), nullable=True)
+    mystery_trip_id: Mapped[int | None] = mapped_column(ForeignKey("trips.id"), nullable=True, unique=True)
     status: Mapped[str] = mapped_column(String(30), default="PENDING")
     source: Mapped[str] = mapped_column(String(30), default="FARMER")
     complaint_hint: Mapped[str | None] = mapped_column(Text, nullable=True)
