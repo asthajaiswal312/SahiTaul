@@ -15,7 +15,7 @@ from .models import Centre, Dossier, Trolley, Trip
 from .schemas import CentreOut, DossierCreate, DossierOut, MysterySelection, SlipConfirm, TripCreate, TripOut, TrolleyOut
 from .seed import seed_database
 from .services.adaption_service import adaption_service
-from .services.engine import calculate_cane_weight, calculate_shortfall, check_tare_drift, is_duplicate, pick_audit_trolley, sha256_bytes
+from .services.engine import calculate_cane_weight, calculate_shortfall, check_tare_drift, is_duplicate, pick_audit_trolley, recalculate_centre_status, sha256_bytes
 
 load_dotenv()
 UPLOAD_DIR = Path("backend/uploads")
@@ -109,6 +109,24 @@ def confirm_trip(payload: SlipConfirm, db: Session = Depends(get_db)):
         trip.outside_cane_weight = payload.cane_weight
     elif trip.outside_gross_weight is not None and trip.outside_empty_weight is not None:
         trip.outside_cane_weight = calculate_cane_weight(trip.outside_gross_weight, trip.outside_empty_weight)
+    elif trip.source == "FARMER":
+        mystery_trip = db.scalar(
+            select(Trip)
+            .where(
+                Trip.trolley_id == trip.trolley_id,
+                Trip.centre_id == trip.centre_id,
+                Trip.source == "MYSTERY",
+                Trip.outside_cane_weight.is_not(None),
+            )
+            .order_by(Trip.created_at.desc())
+        )
+        if mystery_trip:
+            trip.outside_cane_weight = mystery_trip.outside_cane_weight
+            mystery_trip.centre_cane_weight = trip.centre_cane_weight
+            mystery_trip.gross_weight = trip.gross_weight
+            mystery_trip.centre_empty_weight = trip.centre_empty_weight
+            mystery_trip.shortfall_kg = calculate_shortfall(trip.centre_cane_weight or 0.0, mystery_trip.outside_cane_weight or 0.0)
+            mystery_trip.status = "SHORTFALL" if mystery_trip.shortfall_kg > 50 else "VERIFIED"
     if trip.centre_cane_weight is not None and trip.outside_cane_weight is not None:
         trip.shortfall_kg = calculate_shortfall(trip.centre_cane_weight, trip.outside_cane_weight)
     trip.confirmed_at = trip.confirmed_at or datetime.utcnow()
@@ -116,6 +134,7 @@ def confirm_trip(payload: SlipConfirm, db: Session = Depends(get_db)):
         trolley = db.get(Trolley, trip.trolley_id)
         trip.complaint_hint = json.dumps(check_tare_drift(trip.centre_empty_weight, trolley.baseline_empty_weight), ensure_ascii=False)
     trip.status = "SHORTFALL" if trip.shortfall_kg > 50 else "VERIFIED"
+    recalculate_centre_status(db, db.get(Centre, trip.centre_id))
     db.commit()
     db.refresh(trip)
     return trip
@@ -139,9 +158,16 @@ def dashboard(db: Session = Depends(get_db)):
         verified = sum(trip.status == "VERIFIED" for trip in trips)
         shortfalls = sum(trip.status == "SHORTFALL" for trip in trips)
         total = sum(trip.shortfall_kg for trip in trips)
-        centre.risk_score = round(min(100.0, total / 100.0), 2)
-        centre.status = "HIGH_RISK" if shortfalls else ("MONITOR" if verified else "NORMAL")
-        output.append({"centre": CentreOut.model_validate(centre).model_dump(), "trip_count": len(trips), "verified_count": verified, "shortfall_count": shortfalls, "total_shortfall_kg": round(total, 2)})
+        stats = recalculate_centre_status(db, centre)
+        output.append({
+            "centre": CentreOut.model_validate(centre).model_dump(),
+            "trip_count": len(trips),
+            "verified_count": verified,
+            "shortfall_count": shortfalls,
+            "total_shortfall_kg": round(total, 2),
+            "test_count": stats["test_count"],
+            "avg_gap_pct": stats["avg_gap_pct"],
+        })
     db.commit()
     return {"centres": output}
 
@@ -177,12 +203,14 @@ def set_cheat(centre_id: int, enabled: bool = True, db: Session = Depends(get_db
     return {"centre_id": centre_id, "cheating_enabled": enabled}
 
 @app.post("/api/judge/simulate")
-def simulate(centre_id: int, trip_count: int = 5, db: Session = Depends(get_db)):
+def simulate(centre_id: int, trip_count: int = 10, db: Session = Depends(get_db)):
     centre = db.get(Centre, centre_id)
     if not centre:
         raise HTTPException(status_code=404, detail="Centre not found")
     centre.cheating_enabled = True
-    trolleys = db.scalars(select(Trolley).where(Trolley.centre_id == centre_id)).all() or db.scalars(select(Trolley).limit(trip_count)).all()
+    centre_trolleys = list(db.scalars(select(Trolley).where(Trolley.centre_id == centre_id)))
+    all_trolleys = list(db.scalars(select(Trolley).limit(trip_count)))
+    trolleys = (centre_trolleys + [trolley for trolley in all_trolleys if trolley not in centre_trolleys])[:max(trip_count, len(centre_trolleys))]
     created = []
     for index in range(max(1, min(trip_count, 20))):
         if not trolleys:
@@ -196,6 +224,8 @@ def simulate(centre_id: int, trip_count: int = 5, db: Session = Depends(get_db))
         trip = Trip(trolley_id=trolley.id, centre_id=centre.id, gross_weight=gross, centre_empty_weight=fake_tare, centre_cane_weight=centre_cane, outside_gross_weight=gross, outside_empty_weight=outside_tare, outside_cane_weight=outside_cane, shortfall_kg=calculate_shortfall(centre_cane, outside_cane), source="JUDGE", status="SHORTFALL")
         db.add(trip)
         created.append(trip)
+    db.commit()
+    recalculate_centre_status(db, centre)
     db.commit()
     return {"centre_id": centre_id, "cheating_enabled": True, "created_trip_count": len(created)}
 

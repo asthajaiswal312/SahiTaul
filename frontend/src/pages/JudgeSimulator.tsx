@@ -37,8 +37,8 @@ export default function JudgeSimulator({ language }: Props) {
     try {
       await api.setCheat(centreId, true)
       setEnabled(true)
-      await api.simulate(centreId, 6)
-      for (let index = 0; index < 6; index += 1) {
+      await api.simulate(centreId, 10)
+      for (let index = 0; index < 10; index += 1) {
         await new Promise((resolve) => window.setTimeout(resolve, 300))
         await refreshTrips()
       }

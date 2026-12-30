@@ -61,8 +61,8 @@ export default function GroupDashboard({ language }: Props) {
                 {items.map((item) => (
                   <tr key={item.centre.id} className="border-b border-slate-100 last:border-0">
                     <td className="px-5 py-4"><div className="font-bold text-ink">{item.centre.name}</div><div className="text-xs text-slate-400">{item.centre.district}</div></td>
-                    <td className="px-5 py-4"><span className={`rounded-full px-3 py-1 text-xs font-bold ${item.centre.status === 'HIGH_RISK' ? 'bg-red-100 text-red-700' : item.centre.status === 'MONITOR' ? 'bg-amber-100 text-amber-700' : 'bg-emerald-100 text-emerald-700'}`}>{item.centre.status}</span></td>
-                    <td className="px-5 py-4 font-bold text-ink">{item.centre.risk_score}%</td>
+                    <td className="px-5 py-4"><span className={`rounded-full px-3 py-1 text-xs font-bold ${item.centre.status === 'INSPECT' || item.centre.status === 'HIGH_RISK' ? 'bg-red-100 text-red-700' : item.centre.status === 'WATCH' || item.centre.status === 'MONITOR' ? 'bg-amber-100 text-amber-700' : 'bg-emerald-100 text-emerald-700'}`}>{item.centre.status}</span></td>
+                    <td className="px-5 py-4"><div className="font-bold text-ink">{item.avg_gap_pct}%</div><div className="text-xs text-slate-400">{item.test_count} {t.tests}</div></td>
                     <td className="px-5 py-4">{item.trip_count}</td>
                     <td className="px-5 py-4 text-right"><button type="button" onClick={() => openEvidence(item.centre.id, item.centre.name)} className="inline-flex items-center gap-2 rounded-lg border border-slate-200 px-3 py-2 text-xs font-bold text-slate-700 hover:border-leaf hover:text-leaf"><Eye size={15} />{t.evidence}</button></td>
                   </tr>

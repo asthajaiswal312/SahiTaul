@@ -7,7 +7,7 @@ def _demo_mode() -> bool:
     return os.getenv("DEMO_MODE", "true").lower() in {"1", "true", "yes", "on"}
 
 def extract_slip_data(text: str) -> dict[str, Any]:
-    gross = re.search(r"(?:gross|load|total|कुल)[^\d]*(\d+(?:\.\d+)?)", text, re.I)
+    gross = re.search(r"(?:gross|loaded gross|load|total load|कुल)[^\d]*(\d+(?:\.\d+)?)", text, re.I)
     tare = re.search(r"(?:tare|empty|खाली)[^\d]*(\d+(?:\.\d+)?)", text, re.I)
     slip = re.search(r"(?:slip|receipt|पर्ची)[^\d]*(\w[\w-]*)", text, re.I)
     return {

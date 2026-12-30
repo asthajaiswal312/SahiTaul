@@ -40,6 +40,7 @@ export const i18n = {
     success: 'सफल',
     demoPresets: 'डेमो स्लिप प्रीसेट',
     oneClick: 'एक क्लिक में अपलोड और एक्सट्रैक्ट',
+    tests: 'परीक्षण',
   },
   en: {
     appName: 'Sahi Taul',
@@ -80,5 +81,6 @@ export const i18n = {
     success: 'Success',
     demoPresets: 'Demo slip presets',
     oneClick: 'Upload and extract in one click',
+    tests: 'tests',
   },
 } as const

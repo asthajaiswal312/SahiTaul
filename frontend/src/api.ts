@@ -43,6 +43,8 @@ export type DashboardItem = {
   verified_count: number
   shortfall_count: number
   total_shortfall_kg: number
+  test_count: number
+  avg_gap_pct: number
 }
 
 export type Dossier = {
