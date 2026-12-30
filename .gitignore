@@ -384,3 +384,6 @@ __marimo__/
 
 #plan files
 .md
+
+.agents/
+.claude/

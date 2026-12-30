@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react'
-import { BarChart3, Eye, Printer, Scale } from 'lucide-react'
+import { AlertTriangle, BarChart3, Eye, Printer, Scale } from 'lucide-react'
 import { Bar, BarChart, CartesianGrid, ResponsiveContainer, Tooltip, XAxis, YAxis } from 'recharts'
 import { api, type DashboardItem, type Dossier, type Trip } from '../api'
 import type { Language } from '../i18n'
@@ -50,6 +50,10 @@ export default function GroupDashboard({ language }: Props) {
       <div className="flex flex-wrap items-end justify-between gap-3">
         <div><p className="text-sm font-bold uppercase tracking-[0.18em] text-leaf">UP / MONITORING</p><h1 className="mt-1 text-3xl font-bold text-ink">{t.dashboardTitle}</h1></div>
         <div className="rounded-2xl bg-mint px-4 py-3 text-sm font-semibold text-emerald-800">{items.reduce((sum, item) => sum + item.trip_count, 0)} {t.trips}</div>
+      </div>
+      <div role="note" className="flex items-start gap-2 rounded-xl border border-amber-200 bg-amber-50 px-4 py-3 text-sm leading-6 text-amber-950">
+        <AlertTriangle size={18} className="mt-1 shrink-0" />
+        <p>{t.dashboardDemoNotice}</p>
       </div>
 
       <div className="grid gap-6 lg:grid-cols-[1fr_0.7fr]">

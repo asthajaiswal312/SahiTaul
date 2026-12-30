@@ -1,18 +1,20 @@
 import { useEffect, useState } from 'react'
 import { Scale } from 'lucide-react'
+import ImpactDemo from './pages/ImpactDemo'
 import FarmerPortal from './pages/FarmerPortal'
 import GroupDashboard from './pages/GroupDashboard'
 import JudgeSimulator from './pages/JudgeSimulator'
 import { i18n, type Language } from './i18n'
 
-type Tab = 'farmer' | 'dashboard' | 'judge'
+type Tab = 'impact' | 'farmer' | 'dashboard' | 'judge'
 
 export default function App() {
-  const [tab, setTab] = useState<Tab>('farmer')
+  const [tab, setTab] = useState<Tab>('impact')
   const [language, setLanguage] = useState<Language>('hi')
   const [baseFontSize, setBaseFontSize] = useState(16)
   const t = i18n[language]
   const tabs: { id: Tab; label: string }[] = [
+    { id: 'impact', label: t.impact },
     { id: 'farmer', label: t.farmer },
     { id: 'dashboard', label: t.dashboard },
     { id: 'judge', label: t.judge },
@@ -63,6 +65,7 @@ export default function App() {
           <span className="mx-2">/</span>
           <strong className="text-slate-700">{tabs.find((item) => item.id === tab)?.label}</strong>
         </nav>
+        {tab === 'impact' && <ImpactDemo language={language} onOpenFarmer={() => setTab('farmer')} onOpenDashboard={() => setTab('dashboard')} />}
         <div hidden={tab !== 'farmer'}>
           <FarmerPortal language={language} onOpenDashboard={() => setTab('dashboard')} />
         </div>
