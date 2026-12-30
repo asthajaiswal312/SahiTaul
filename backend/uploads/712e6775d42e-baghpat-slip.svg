@@ -1,0 +1,19 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="900" height="600" viewBox="0 0 900 600">
+  <rect width="900" height="600" fill="#fff"/>
+  <rect x="24" y="24" width="852" height="552" fill="#fff" stroke="#24563a" stroke-width="4"/>
+  <text x="450" y="70" text-anchor="middle" font-family="Arial" font-size="30" font-weight="700" fill="#24563a">सही तौल - गन्ना वजन प्रमाणपत्र</text>
+  <text x="450" y="105" text-anchor="middle" font-family="Arial" font-size="18" fill="#445">बागपत क्रय केन्द्र / उत्तर प्रदेश</text>
+  <line x1="70" y1="132" x2="830" y2="132" stroke="#24563a"/>
+  <text x="70" y="170" font-family="Arial" font-size="20">पर्ची Slip BP-2026-5882</text>
+  <text x="70" y="210" font-family="Arial" font-size="20">दिनांक: 27-12-2026  समय: 10:05</text>
+  <text x="70" y="250" font-family="Arial" font-size="20">किसान आईडी: FRM-107</text>
+  <text x="70" y="290" font-family="Arial" font-size="20">ट्रॉली क्रमांक: UP-17-RT-6534</text>
+  <rect x="70" y="330" width="760" height="155" fill="#f4faf5" stroke="#a8cbb3"/>
+  <text x="100" y="380" font-family="Arial" font-size="22">Total load gross: 9780 kg</text>
+  <text x="100" y="430" font-family="Arial" font-size="22">Empty trolley tare: 1580 kg</text>
+  <text x="530" y="380" font-family="Arial" font-size="22">Net cane: 8200 kg</text>
+  <text x="530" y="430" font-family="Arial" font-size="22">Scale: Digital</text>
+  <text x="450" y="535" text-anchor="middle" font-family="Arial" font-size="16" fill="#5f6d63">हस्ताक्षर / डिजिटल क्रय केन्द्र मुहर</text>
+</svg>
+
+<!-- demo-1798642699427 -->

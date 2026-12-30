@@ -186,6 +186,10 @@ def submit_mystery(payload: MysterySelection, db: Session = Depends(get_db)):
     centre = db.get(Centre, payload.centre_id)
     if not trolley or not centre:
         raise HTTPException(status_code=404, detail="Trolley or centre not found")
+    if payload.outside_empty_weight >= payload.outside_gross_weight:
+        raise HTTPException(status_code=400, detail="Outside tare weight must be lower than gross weight")
+    if trolley.centre_id not in (None, centre.id):
+        raise HTTPException(status_code=400, detail="Selected trolley is not eligible for this centre")
     outside_cane = calculate_cane_weight(payload.outside_gross_weight, payload.outside_empty_weight)
     trip = Trip(trolley_id=trolley.id, centre_id=centre.id, outside_gross_weight=payload.outside_gross_weight, outside_empty_weight=payload.outside_empty_weight, outside_cane_weight=outside_cane, source="MYSTERY", status="AUDIT_SELECTED")
     db.add(trip)

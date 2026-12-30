@@ -1,4 +1,4 @@
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
 import { Scale } from 'lucide-react'
 import FarmerPortal from './pages/FarmerPortal'
 import GroupDashboard from './pages/GroupDashboard'
@@ -10,6 +10,7 @@ type Tab = 'farmer' | 'dashboard' | 'judge'
 export default function App() {
   const [tab, setTab] = useState<Tab>('farmer')
   const [language, setLanguage] = useState<Language>('hi')
+  const [baseFontSize, setBaseFontSize] = useState(16)
   const t = i18n[language]
   const tabs: { id: Tab; label: string }[] = [
     { id: 'farmer', label: t.farmer },
@@ -17,12 +18,22 @@ export default function App() {
     { id: 'judge', label: t.judge },
   ]
 
+  useEffect(() => {
+    const previousFontSize = document.documentElement.style.fontSize
+    document.documentElement.style.fontSize = `${baseFontSize}px`
+    return () => { document.documentElement.style.fontSize = previousFontSize }
+  }, [baseFontSize])
+
   return (
     <div className="min-h-screen">
       <div className="border-b border-slate-200 bg-slate-50 text-xs text-slate-600">
         <div className="mx-auto flex max-w-7xl items-center justify-end gap-4 px-4 py-1.5 sm:px-6">
-          <button type="button" className="hover:text-leaf">{language === 'hi' ? 'मुख्य सामग्री पर जाएं' : 'Skip to main content'}</button>
-          <span className="hidden border-l border-slate-300 pl-4 sm:inline">A- <strong>A</strong> A+</span>
+          <a href="#main-content" className="hover:text-leaf">{language === 'hi' ? 'मुख्य सामग्री पर जाएं' : 'Skip to main content'}</a>
+          <span className="hidden items-center gap-1 border-l border-slate-300 pl-4 sm:inline-flex" aria-label={language === 'hi' ? 'अक्षर का आकार' : 'Text size'}>
+            <button type="button" aria-label={language === 'hi' ? 'अक्षर छोटा करें' : 'Decrease text size'} disabled={baseFontSize <= 14} onClick={() => setBaseFontSize((size) => Math.max(14, size - 2))} className="rounded px-1 font-semibold hover:bg-slate-200 disabled:opacity-40">A-</button>
+            <button type="button" aria-label={language === 'hi' ? 'सामान्य अक्षर आकार' : 'Reset text size'} onClick={() => setBaseFontSize(16)} className="rounded px-1 font-bold hover:bg-slate-200">A</button>
+            <button type="button" aria-label={language === 'hi' ? 'अक्षर बड़ा करें' : 'Increase text size'} disabled={baseFontSize >= 20} onClick={() => setBaseFontSize((size) => Math.min(20, size + 2))} className="rounded px-1 font-semibold hover:bg-slate-200 disabled:opacity-40">A+</button>
+          </span>
           <button type="button" onClick={() => setLanguage(language === 'hi' ? 'en' : 'hi')} className="border-l border-slate-300 pl-4 font-bold text-slate-800">
             {language === 'hi' ? 'हिन्दी | English' : 'English | हिन्दी'}
           </button>
@@ -39,20 +50,22 @@ export default function App() {
         <nav className="bg-leaf" aria-label="Main navigation">
           <div className="mx-auto flex max-w-7xl gap-1 overflow-x-auto px-4 sm:px-6">
           {tabs.map((item) => (
-            <button type="button" key={item.id} onClick={() => setTab(item.id)} className={`whitespace-nowrap border-b-4 px-5 py-3 text-sm font-bold transition ${tab === item.id ? 'border-amber bg-emerald-900 text-white' : 'border-transparent text-emerald-50 hover:bg-emerald-800'}`}>
+            <button type="button" key={item.id} onClick={() => setTab(item.id)} aria-current={tab === item.id ? 'page' : undefined} className={`whitespace-nowrap border-b-4 px-5 py-3 text-sm font-bold transition ${tab === item.id ? 'border-amber bg-emerald-900 text-white' : 'border-transparent text-emerald-50 hover:bg-emerald-800'}`}>
               {item.label}
             </button>
           ))}
           </div>
         </nav>
       </header>
-      <main className="mx-auto max-w-7xl px-4 py-6 sm:px-6 sm:py-8">
+      <main id="main-content" tabIndex={-1} className="mx-auto max-w-7xl px-4 py-6 outline-none sm:px-6 sm:py-8">
         <nav className="mb-4 text-xs text-slate-500" aria-label="Breadcrumb">
           <span>{language === 'hi' ? 'मुखपृष्ठ' : 'Home'}</span>
           <span className="mx-2">/</span>
           <strong className="text-slate-700">{tabs.find((item) => item.id === tab)?.label}</strong>
         </nav>
-        {tab === 'farmer' && <FarmerPortal language={language} />}
+        <div hidden={tab !== 'farmer'}>
+          <FarmerPortal language={language} onOpenDashboard={() => setTab('dashboard')} />
+        </div>
         {tab === 'dashboard' && <GroupDashboard language={language} />}
         {tab === 'judge' && <JudgeSimulator language={language} />}
       </main>
