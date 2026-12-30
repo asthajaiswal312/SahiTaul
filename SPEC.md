@@ -37,3 +37,9 @@ sahi-taul/
         │   ├── GroupDashboard.tsx   # Centre status table, evidence modal, printable Hindi complaint
         │   └── JudgeSimulator.tsx   # Live demo: secretly make 1 centre cheat & stream slips
         └── App.tsx              # Top navbar switching the 3 tabs + Hi/En toggle
+```
+
+## Render Demo Deployment
+- Create a Render Blueprint from the repository's `main` branch; `render.yaml` defines the Docker web service and PostgreSQL database.
+- The web service builds the Vite frontend into the same image and serves it from FastAPI. `/api/health` is the configured health check.
+- This configuration uses Render's free tiers for demonstration. The free Postgres database expires after 30 days, and uploaded slip files are temporary. Do not upload real farmer data; enable paid durable storage and add authentication before production use.

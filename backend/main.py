@@ -6,6 +6,7 @@ from typing import Annotated
 from dotenv import load_dotenv
 from fastapi import Depends, FastAPI, File, Form, HTTPException, UploadFile
 from fastapi.middleware.cors import CORSMiddleware
+from fastapi.responses import FileResponse
 from fastapi.staticfiles import StaticFiles
 from sqlalchemy import inspect, select, text
 from sqlalchemy.orm import Session
@@ -18,7 +19,9 @@ from .services.adaption_service import adaption_service
 from .services.engine import AUDIT_PAIR_WINDOW_MINUTES, SHORTFALL_THRESHOLD_KG, calculate_cane_weight, calculate_shortfall, check_tare_drift, is_duplicate, pick_audit_trolley, recalculate_centre_status, sha256_bytes
 
 load_dotenv()
-UPLOAD_DIR = Path("backend/uploads")
+PROJECT_DIR = Path(__file__).resolve().parent.parent
+FRONTEND_DIST_DIR = PROJECT_DIR / "frontend" / "dist"
+UPLOAD_DIR = Path(__file__).resolve().parent / "uploads"
 UPLOAD_DIR.mkdir(parents=True, exist_ok=True)
 
 app = FastAPI(title="Sahi Taul API", version="1.0.0")
@@ -41,6 +44,9 @@ def startup() -> None:
 
 @app.get("/")
 def root():
+    index_file = FRONTEND_DIST_DIR / "index.html"
+    if index_file.is_file():
+        return FileResponse(index_file)
     return {"status": "ok", "docs": "/docs", "health": "/health"}
 
 @app.get("/health")
@@ -317,3 +323,6 @@ def create_dossier(payload: DossierCreate, db: Session = Depends(get_db)):
     db.commit()
     db.refresh(dossier)
     return dossier
+
+if FRONTEND_DIST_DIR.is_dir():
+    app.mount("/", StaticFiles(directory=str(FRONTEND_DIST_DIR), html=True), name="frontend")
